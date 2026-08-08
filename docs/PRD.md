@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD)
 ## Horsefly Watershed Connectivity Restoration Plan (WCRP) - Platform Modernization
 
-**Document Version:** 1.2 (Revised with WCRP Reporting Clarifications)
-**Last Updated:** August 8, 2026  
+**Document Version:** 1.3 (Revised with WCRP Reporting Clarifications and Git-based CMS MVP Strategy)
+**Last Updated:** August 8, 2026 (CMS strategy revision)  
 **Status:** In Development  
 **Prepared By:** GitHub Copilot with CWF Team  
 
@@ -93,7 +93,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 │                                                               │
 │  ┌─────────────────┐  ┌──────────────────┐  ┌────────────┐  │
 │  │   Static Pages  │  │ Interactive Maps │  │  Dashboard │  │
-│  │  (Content CMS)  │  │   & Visualizations  │  │(Model Data)│  │
+│  │ (Git-managed    │  │   & Visualizations  │  │(Model Data)│  │
+│  │   content)      │  │                  │  │            │  │
 │  │                 │  │                  │  │            │  │
 │  │ Version Selector│  │ Live Filters     │  │ Auto-refresh│  │
 │  │ (v1.0, v1.1...) │  │                  │  │ on deploy  │  │
@@ -113,13 +114,14 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 └──────────────────────────────────────────────────────────────┘
                             ↓
 ┌──────────────────────────────────────────────────────────────┐
-│                   EXTERNAL DATA SOURCES                       │
+│                        DATA SOURCES                           │
 │                                                               │
 │  ┌──────────────────┐  ┌──────────────────────────────────┐  │
-│  │ pg_featureserv   │  │  Headless CMS (Content)          │  │
-│  │  PostGIS API     │  │  - Methods, sections, metadata   │  │
-│  │  (Model outputs) │  │  - Rich text, images, references │  │
-│  └──────────────────┘  └─────────────��────────────────────┘  │
+│  │ pg_featureserv   │  │ GitHub Repository Content +       │  │
+│  │  PostGIS API     │  │ Git-based CMS (Decap/equivalent) │  │
+│  │  (External model │  │ - Markdown/MDX, YAML, JSON files │  │
+│  │   outputs)       │  │ - PR review + deployment workflow│  │
+│  └──────────────────┘  └──────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -139,7 +141,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 │                                                                   │
 │  1. Clicks "Trigger Deployment" or runs GitHub Action           │
 │  2. Fetches latest model data from pg_featureserv               │
-│  3. Fetches latest content from Headless CMS                    │
+│  3. Loads repository-managed content (Git-based CMS optional)   │
 └─────────────────────────────────────────────────────────────────┘
                             ↓
 ┌─────────────────────────────────────────────────────────────────┐
@@ -168,13 +170,15 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 | **Frontend Framework** | Next.js 14+ (React) | SSR/SSG, API routes, Vercel deployment, version management via git tags |
 | **Styling** | TailwindCSS + CSS Modules | Utility-first, consistent design system, responsive by default |
 | **State Management** | React Context + React Query | Lightweight, excellent for API data fetching & caching |
-| **Content Management** | Headless CMS (Sanity or Contentful recommended) | Decoupled content, multi-format output, easy for non-devs |
+| **Content Management** | Git-based CMS (Decap CMS or equivalent) with Markdown/MDX, YAML, JSON in-repo | GitHub provides storage/version history/permissions/PR workflow; no separate CMS subscription or CMS database required for MVP |
 | **Maps & Visualization** | Mapbox GL JS + Deck.gl | Interactive, beautiful cartography, filters without re-fetching |
 | **Data Fetching** | React Query + Axios | Built-in caching, error handling, request deduplication |
 | **Hosting** | Vercel (preferred) or Netlify | Optimal Next.js performance, staging/production environments, preview deployments |
 | **CI/CD** | GitHub Actions | Native integration, version tagging, manual deployment triggers |
 | **Testing** | Jest + React Testing Library | Standard for React, fast unit & integration tests |
 | **Documentation** | MDX (Markdown + React components) | Combines content authoring with interactive examples |
+
+MVP content is repository-managed via GitHub workflows. If structured-content needs grow, use self-hosted FOSS options (Payload CMS or Strapi Community Edition). If managed SaaS capabilities are later required, Sanity or Contentful may be adopted as paid hosted fallbacks.
 
 ---
 
@@ -224,8 +228,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   - Sortable/filterable structure rankings
   - Export to CSV
 
-- [ ] **Static Content Pages (from CMS)**
-  - Project Overview (markdown from CMS)
+- [ ] **Static Content Pages (repository-managed content / Git-based CMS)**
+  - Project Overview (Markdown/MDX from repository-managed content)
   - Glossary (multi-language ready, auto-generated index)
   - Methods & Restoration Status (with embedded images/tables)
   - Progress Reporting (narrative + data-backed metrics)
@@ -263,11 +267,14 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   - Cache as part of static build
   - No runtime API polling (data is static between deployments)
 
-- [ ] **Headless CMS Integration**
-  - Connect to chosen CMS (Sanity.io recommended for MVP)
-  - Fetch content at build time (ISR for near-live updates)
-  - Support for rich text, images, markdown blocks
-  - Multi-language ready (English/French)
+- [ ] **Git-based Content Management**
+  - Store content in version-controlled Markdown/MDX, YAML, and JSON files
+  - Optional Decap CMS admin interface for non-developer editors
+  - GitHub pull-request editorial workflow with reviewer approval
+  - Staging preview on pull requests; production publication after merge
+  - Support rich content, images, tables, references, and watershed-specific content
+  - No runtime CMS API dependency for MVP
+  - Next.js loads content at build time
 
 - [ ] **Staging & Production Environments**
   - Two Vercel/Netlify projects: `staging` and `production`
@@ -293,7 +300,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 - [ ] User authentication / login system
 - [ ] Advanced reporting (PDF export, custom dashboards)
 - [ ] Real-time WebSocket updates (polling not needed; data updates on deployment)
-- [ ] Multi-language UI (English only; French in CMS ready)
+- [ ] Multi-language UI (English only; French content-ready via repository-managed files)
 - [ ] Advanced analytics
 - [ ] Admin panel for managing watersheds (manual config initially)
 - [ ] Offline-first capabilities
@@ -324,7 +331,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 **Functional Requirements:**
 1. Watersheds selectable from dropdown menu on homepage
 2. Clicking a watershed loads all relevant:
-   - Content (from CMS)
+   - Repository-managed content (or Git-based CMS managed content)
    - Map layers & boundaries
    - API endpoints
    - Theme colors
@@ -555,9 +562,9 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 ---
 
-### 4.6 Static Content Pages (CMS Integration)
+### 4.6 Static Content Pages (Repository-managed Content / Git-based CMS)
 
-**Pages to Create in CMS:**
+**Pages to Create in Repository-managed Content (editable directly in Git or via Git-based CMS):**
 1. **Project Overview**
    - History, goals, partners
    - Watershed ecology
@@ -595,24 +602,25 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
      - Supporting Links
 
 6. **References**
-   - Bibliography (from CMS or BibTeX)
+   - Bibliography (from repository-managed content files or BibTeX)
    - Report links
    - Downloadable PDFs
 
 **CMS Strategy:**
-- Use Sanity.io (recommended) or Contentful
-- Content model:
-  ```
-  Page:
-    - title (string)
-    - slug (string, unique)
-    - content (rich text + blocks)
-    - metadata (SEO: title, description, image)
-    - publishedAt (date)
-    - watersheds (multi-select)
-  ```
-- Build-time fetch: `getStaticProps` with ISR (revalidate: 3600 seconds)
-- Fallback for missing watershed: show default language version
+- **Primary MVP approach:** Decap CMS (or equivalent Git-based CMS) with all content stored in the repository
+- **Content location (suggested):**
+  - `content/` for Markdown/MDX pages and narrative sections
+  - `public/images/` for content images/assets
+  - `config/` for watershed-specific configuration and metadata
+- **Editorial flow:** edit/draft → pull request → staging build/review → merge → production deployment/tag
+- **Suggested content formats:**
+  - Markdown/MDX for narrative pages with front matter (`title`, `slug`, `summary`, `watersheds`, `updated_at`, `references`)
+  - YAML/JSON for structured lookup/config content
+- **Publication behavior:** content updates occur through Git commits, pull requests, and deployments (no near-live ISR content publishing claim for MVP)
+- **MVP infrastructure rule:** no separate CMS backend, CMS subscription, or runtime CMS API dependency required
+- **FOSS self-hosted fallbacks (if structured editing/relations grow):** Payload CMS or Strapi Community Edition
+- **Paid hosted fallbacks (if managed SaaS features become necessary):** Sanity or Contentful; these introduce subscription/service costs
+- **Rendering contract:** if a paid CMS fallback is chosen later, implement a CMS adapter while keeping the same public page rendering interface
 
 ---
 
@@ -699,7 +707,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 **Acceptance Criteria:**
 - [ ] GitHub Actions workflow is triggered via manual button click
 - [ ] Workflow fetches latest model data from pg_featureserv
-- [ ] Workflow fetches latest content from CMS
+- [ ] Workflow reads latest repository-managed content files (or Git-based CMS commits)
+- [ ] If a paid CMS fallback is adopted later, source can switch via a CMS adapter without changing the public rendering interface
 - [ ] Build completes and deploys to staging environment
 - [ ] Staging environment is accessible to internal team + trusted partners
 - [ ] Can review data, narrative updates, visualizations in staging
@@ -788,9 +797,9 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 | Week | Milestone | Deliverables |
 |------|-----------|--------------|
-| 1-2 | Project Setup & Architecture | Repo structure, CMS setup, dev environment |
+| 1-2 | Project Setup & Architecture | Repo structure, repository content structure, dev environment |
 | 3-4 | Watershed Config System | Config schema, dynamic API client, theme system |
-| 5-6 | CMS Integration | Content models, ISR rendering, page templates |
+| 5-6 | Git-based Content Workflow | Git-based editor setup (Decap optional), content templates, PR preview workflow |
 | 7-8 | Dashboard, Metrics & Version History | Metric cards, version dropdown, archive system |
 | 9-10 | Interactive Map | Mapbox GL integration, filtering, responsive |
 | 11-12 | Staging/Production CI/CD, Testing & Optimization | GitHub Actions workflows, unit tests, accessibility audit |
@@ -825,12 +834,11 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   "deck.gl": "^9.0.0",
   "recharts": "^2.10.0",
   "tailwindcss": "^3.3.0",
-  "@heroicons/react": "^2.0.0",
-  "@sanity/client": "^6.7.0",
-  "next-sanity": "^5.1.0",
-  "groq": "^3.0.0"
+  "@heroicons/react": "^2.0.0"
 }
 ```
+
+Decap CMS is treated as a GitHub-backed configuration/admin workflow for MVP, not a required runtime frontend dependency.
 
 ### Development Dependencies
 ```json
@@ -848,7 +856,9 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 - **Hosting**: Vercel (recommended) or Netlify
 - **Environments**: Staging (auto-deploy on workflow trigger) + Production (manual promotion)
 - **Database**: Managed by existing pg_featureserv
-- **CMS Backend**: Sanity Cloud or Contentful (SaaS)
+- **Content Source (MVP)**: Repository-managed Markdown/MDX, YAML, and JSON in GitHub (Decap CMS optional as admin UI)
+- **Alternative CMS Backends**: Self-hosted Payload CMS or Strapi Community Edition (FOSS)
+- **Paid Hosted CMS Fallbacks**: Sanity or Contentful (managed SaaS; subscription/service costs apply)
 - **CI/CD**: GitHub Actions (build trigger, version tagging, deployment)
 - **Monitoring**: Vercel Analytics + Sentry for error tracking
 - **DNS**: Existing CWF domain (e.g., wcrp.cwf-fcf.org)
@@ -860,7 +870,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 | Risk | Likelihood | Impact | Mitigation |
 |------|-----------|--------|-----------|
 | API changes/downtime during build | Low | High | Fallback static data, error handling in build step, notifications |
-| CMS learning curve for content team | Medium | Medium | Documentation + training session + templates |
+| Git-based editorial workflow learning curve for content team | Medium | Medium | Documentation + training session + templates + PR preview guide |
 | Version history management complexity | Medium | Medium | Automated Git tagging, clear documentation, staging preview |
 | Tight timeline with small team | High | High | Clear scope, MVP prioritization, no scope creep |
 | Performance issues with large datasets | Low | High | Database indexing, pagination, caching, build-time optimization |
@@ -876,8 +886,9 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 | **Barrier** | Structure (dam, weir, ford, etc.) that impedes fish passage |
 | **Habitat Connectivity** | Degree to which spawning/rearing habitat is accessible to anadromous fish |
 | **pg_featureserv** | PostGIS spatial data API serving watershed barrier and habitat data |
-| **Headless CMS** | Content management system decoupled from presentation (API-first) |
-| **ISR** | Incremental Static Regeneration (Next.js feature for near-live content updates) |
+| **Git-based CMS** | Content management approach where content files are stored in Git and edited via Git workflows or an admin UI |
+| **Decap CMS** | Open-source Git-based CMS admin interface that writes Markdown/MDX/YAML/JSON content to the repository |
+| **Sanity/Contentful (Fallback)** | Optional paid hosted CMS services that can be adopted later if managed SaaS features are required |
 | **Staging Environment** | Preview/testing deployment where team can review updates before production |
 | **Production Environment** | Live public website accessed by stakeholders |
 | **Version History** | Archive of all past WCRP deployments accessible via dropdown selector |
@@ -984,7 +995,7 @@ GET https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw.wcrp_habitat_co
     accent: "#e67e22"
     neutral: "#f6f6f6"
   content:
-    cms_id: horsefly
+    content_key: horsefly
     logo: images/horsefly-logo.png
     partner_logo: images/partners.png
   status: active
@@ -996,22 +1007,21 @@ GET https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw.wcrp_habitat_co
 - `connectivity_status_types` supports one or more entries; each entry produces a corresponding Component 4 reporting sentence/metric output
 - Each configuration entry is shared by all WCRPs created from that plan configuration
 
-### C. Recommended Headless CMS Comparison
+### C. Recommended Content Management Options
 
-| Feature | Sanity | Contentful | Strapi |
-|---------|--------|-----------|--------|
-| **Hosting** | Cloud (managed) | Cloud (managed) | Self-hosted or Heroku |
-| **Setup Time** | Fast | Medium | Slow |
-| **Content Model Flexibility** | High | Medium | High |
-| **Pricing** | Free tier + pay-as-you-go | Generous free tier | Open-source (free) |
-| **GraphQL** | Yes (native) | Yes | Yes |
-| **Recommended for this project** | ⭐ Yes | Yes | Not for MVP |
+| Option | Hosting Model | Cost Model | Best Use in This Project |
+|--------|---------------|------------|--------------------------|
+| **Decap CMS (or equivalent Git-based CMS)** | GitHub-backed, config-based admin UI | Subscription-free for MVP | **Primary MVP recommendation** for repository-managed content workflows |
+| **Payload CMS** | Self-hosted backend + database | Infrastructure/ops cost, no SaaS subscription required | FOSS fallback if relational/structured editorial needs grow |
+| **Strapi Community Edition** | Self-hosted backend + database | Infrastructure/ops cost, no SaaS subscription required | FOSS fallback for API-first structured content workflows |
+| **Sanity** | Managed SaaS | Subscription/service cost | Paid hosted fallback when managed CMS features are required |
+| **Contentful** | Managed SaaS | Subscription/service cost | Paid hosted fallback when managed CMS features are required |
 
-**Recommendation: Sanity.io for MVP**
-- Fast setup
-- Excellent React integration (`next-sanity`)
-- GROQ query language is powerful and intuitive
-- Free tier includes enough for a new project
+**Recommendation: Git-based CMS for MVP**
+- Use repository-managed Markdown/MDX, YAML, and JSON content
+- Use GitHub permissions, pull requests, and review for editorial governance
+- Keep pg_featureserv as the external model-data source
+- Defer backend CMS adoption unless structured-content needs justify it
 
 ### D. GitHub Actions Deployment Workflow (High-level)
 
@@ -1030,10 +1040,10 @@ jobs:
         run: |
           # Fetch from pg_featureserv API
           curl https://cabd-pro.cwf-fcf.org/bcfishpass/... > data.json
-      - name: Fetch content from CMS
+      - name: Load repository-managed content
         run: |
-          # Fetch from Sanity
-          npx sanity dataset export production > content.json
+          # Content is versioned in-repo (Markdown/MDX, YAML, JSON)
+          ls content config public/images
       - name: Build site
         run: npm run build
       - name: Deploy to staging
@@ -1058,7 +1068,7 @@ jobs:
 ---
 
 **Document Control**
-- Version: 1.2 (Revised with WCRP reporting clarifications)
+- Version: 1.3 (Revised with WCRP reporting clarifications and Git-based CMS MVP strategy)
 - Status: In Review
 - Last Modified: August 8, 2026
 - Next Review: Post-feedback incorporation
