@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD)
 ## Horsefly Watershed Connectivity Restoration Plan (WCRP) - Platform Modernization
 
-**Document Version:** 1.2 (Revised with WCRP Reporting Clarifications)
+**Document Version:** 1.3 (Revised with CMS and build-time data architecture clarifications)
 **Last Updated:** August 8, 2026  
 **Status:** In Development  
 **Prepared By:** GitHub Copilot with CWF Team  
@@ -87,79 +87,101 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 ### 2.1 High-Level Architecture
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                    PUBLIC-FACING WEBSITE                      │
-│                  (Next.js + React Frontend)                   │
-│                                                               │
-│  ┌─────────────────┐  ┌──────────────────┐  ┌────────────┐  │
-│  │   Static Pages  │  │ Interactive Maps │  │  Dashboard │  │
-│  │  (Content CMS)  │  │   & Visualizations  │  │(Model Data)│  │
-│  │                 │  │                  │  │            │  │
-│  │ Version Selector│  │ Live Filters     │  │ Auto-refresh│  │
-│  │ (v1.0, v1.1...) │  │                  │  │ on deploy  │  │
-│  └─────────────────┘  └──────────────────┘  └────────────┘  │
-│                                                               │
-└──────────────────────────────────────────────────────────────┘
-                            ↓ fetches
-┌──────────────────────────────────────────────────────────────┐
-│                      API LAYER                                │
-│                                                               │
-│  ┌─────────────────────────────────────┐                     │
-│  │  API Client                         │                     │
-│  │  - pg_featureserv barrier data      │                     │
-│  │  - pg_featureserv connectivity      │                     │
-│  │  - Cache layer (fetched at build)   │                     │
-│  └─────────────────────────────────────┘                     │
-└──────────────────────────────────────────────────────────────┘
-                            ↓
-┌──────────────────────────────────────────────────────────────┐
-│                   EXTERNAL DATA SOURCES                       │
-│                                                               │
-│  ┌──────────────────┐  ┌──────────────────────────────────┐  │
-│  │ pg_featureserv   │  │  Headless CMS (Content)          │  │
-│  │  PostGIS API     │  │  - Methods, sections, metadata   │  │
-│  │  (Model outputs) │  │  - Rich text, images, references │  │
-│  └──────────────────┘  └─────────────��────────────────────┘  │
-└──────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                    PUBLIC-FACING WEBSITE                             │
+│                  (Next.js + React Frontend)                          │
+│                                                                      │
+│  ┌─────────────────┐  ┌──────────────────┐  ┌────────────────────┐  │
+│  │ Static Pages    │  │ Interactive Maps │  │ Dashboards & Charts│  │
+│  │ Editorial Copy  │  │ Barrier popups   │  │ Model summaries    │  │
+│  │ Component layout│  │ Client filtering │  │ Client-side sorting │  │
+│  └─────────────────┘  └──────────────────┘  └────────────────────┘  │
+└──────────────────────────────────────────────────────────────────────┘
+                              ↑ hydrated from build output
+┌──────────────────────────────────────────────────────────────────────┐
+│                    NEXT.JS BUILD PIPELINE                            │
+│  - Loads Markdown/MDX editorial content from Git                     │
+│  - Loads YAML/JSON watershed + component configuration               │
+│  - Fetches and validates pg_featureserv model data                   │
+│  - Materializes static data for approved components                  │
+│  - Uses a component registry to map approved types to React          │
+└──────────────────────────────────────────────────────────────────────┘
+                              ↑ writes/reads via Git
+┌──────────────────────────────────────────────────────────────────────┐
+│                     REPOSITORY + REVIEW WORKFLOW                     │
+│  - Decap CMS manages editorial copy and component configuration      │
+│  - GitHub pull requests provide review and staging previews          │
+│  - Git tags preserve immutable production versions                   │
+└──────────────────────────────────────────────────────────────────────┘
+                              ↑ authoritative data source
+┌──────────────────────────────────────────────────────────────────────┐
+│                       EXTERNAL MODEL DATA                            │
+│  - pg_featureserv/PostGIS remains authoritative for model outputs    │
+│  - No runtime API polling in the MVP unless separately approved      │
+└──────────────────────────────────────────────────────────────────────┘
 ```
+
+**Architecture Principle:** Decap manages what the page says and which components it uses; Next.js determines how those components render and behave.
+
+**Content/Behavior Boundary:**
+- Decap CMS manages repository-based editorial content and component configuration.
+- Next.js owns page rendering, component behavior, data fetching, validation, and interactive visualization.
+- Editorial content identifies which approved components should appear and provides their configuration, but does not contain application logic or arbitrary executable code.
+- Model data remains sourced from pg_featureserv and is fetched or materialized during the build.
+- Interactive maps, dashboards, and charts consume the build-time data and provide client-side interaction without runtime API polling.
 
 ### 2.2 Deployment & Update Workflow
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
+│  Editorial Update Cycle                                         │
+│                                                                 │
+│  1. Editor updates Markdown/MDX or YAML/JSON component config   │
+│  2. Decap CMS writes changes to Git                             │
+│  3. GitHub pull request opens for review + staging preview      │
+└─────────────────────────────────────────────────────────────────┘
+                            ↓
+┌─────────────────────────────────────────────────────────────────┐
 │  Model Update Cycle (Outside Repo)                              │
-│                                                                   │
+│                                                                 │
 │  1. Model runs                                                  │
 │  2. QA/QC validation                                            │
 │  3. Project Lead approves model results ✓                       │
 └─────────────────────────────────────────────────────────────────┘
                             ↓
 ┌─────────────────────────────────────────────────────────────────┐
-│  Repo Manager Triggers Build                                    │
-│                                                                   │
-│  1. Clicks "Trigger Deployment" or runs GitHub Action           │
-│  2. Fetches latest model data from pg_featureserv               │
-│  3. Fetches latest content from Headless CMS                    │
+│  Build + Validation                                             │
+│                                                                 │
+│  1. Next.js loads editorial content and watershed config        │
+│  2. Next.js fetches and validates pg_featureserv model data     │
+│  3. Build materializes static JSON/GeoJSON for the deployment   │
 └─────────────────────────────────────────────────────────────────┘
                             ↓
 ┌─────────────────────────────────────────────────────────────────┐
 │  STAGING Environment                                            │
-│                                                                   │
-│  1. Full build completes (all metrics, maps, content)           │
-│  2. Accessible to internal team + trusted partners              │
-│  3. Review: narrative accuracy, data correctness, visuals       │
-│  4. If issues: fix and rebuild, OR approve for production       │
+│                                                                 │
+│  1. Full build completes (content, metrics, maps, charts)       │
+│  2. Internal team + trusted partners review preview             │
+│  3. If issues: update PR and rebuild, OR approve for production │
 └─────────────────────────────────────────────────────────────────┘
                             ↓ (manual promotion)
 ┌─────────────────────────────────────────────────────────────────┐
 │  PRODUCTION Environment                                         │
-│                                                                   │
-│  1. Live public website                                         │
+│                                                                 │
+│  1. Live public website serves immutable build artifacts        │
 │  2. Previous version archived with version tag                  │
-│  3. Version dropdown enables access to v1.0, v1.1, v1.2, etc.   │
-│  4. Each version is immutable (for audit trail)                 │
+│  3. Version dropdown enables access to v1.0, v1.1, v1.2, etc.  │
+│  4. Interactive components hydrate in browser with build data   │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+**Recommended MVP Workflow:**
+- Decap writes Markdown/MDX plus YAML/JSON component configuration to Git.
+- GitHub pull requests provide review and staging previews.
+- Next.js loads editorial content and watershed configuration during the build.
+- Next.js fetches and validates pg_featureserv model data at build time.
+- Interactive maps, dashboards, and charts hydrate in the browser using deployed build-time data.
+- Avoid runtime API polling in the MVP unless separately approved.
 
 ### 2.3 Key Technology Decisions
 
@@ -167,14 +189,14 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 |-------|-----------|-----------|
 | **Frontend Framework** | Next.js 14+ (React) | SSR/SSG, API routes, Vercel deployment, version management via git tags |
 | **Styling** | TailwindCSS + CSS Modules | Utility-first, consistent design system, responsive by default |
-| **State Management** | React Context + React Query | Lightweight, excellent for API data fetching & caching |
-| **Content Management** | Headless CMS (Sanity or Contentful recommended) | Decoupled content, multi-format output, easy for non-devs |
-| **Maps & Visualization** | Mapbox GL JS + Deck.gl | Interactive, beautiful cartography, filters without re-fetching |
-| **Data Fetching** | React Query + Axios | Built-in caching, error handling, request deduplication |
+| **State Management** | React Context + component-local state | Lightweight, supports page state, filters, and synchronized UI interactions |
+| **Content Management** | Decap CMS (MVP), with Payload or Strapi as self-hosted FOSS alternatives | Git-based, subscription-free editorial workflow with PR review and structured component configuration |
+| **Maps & Visualization** | Mapbox GL JS + Deck.gl/Recharts | Interactive client-side filtering, zooming, popups, and chart interactions using build-time data |
+| **Data Fetching** | Next.js build-time loaders + schema validation | Fetches authoritative pg_featureserv data during the build, validates it, and avoids MVP runtime polling |
 | **Hosting** | Vercel (preferred) or Netlify | Optimal Next.js performance, staging/production environments, preview deployments |
 | **CI/CD** | GitHub Actions | Native integration, version tagging, manual deployment triggers |
 | **Testing** | Jest + React Testing Library | Standard for React, fast unit & integration tests |
-| **Documentation** | MDX (Markdown + React components) | Combines content authoring with interactive examples |
+| **Documentation / Content Format** | Markdown/MDX + YAML/JSON component configuration | Structured content blocks for editors, with MDX reserved for approved developer-authored pages when needed |
 
 ---
 
@@ -225,12 +247,13 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   - Export to CSV
 
 - [ ] **Static Content Pages (from CMS)**
-  - Project Overview (markdown from CMS)
+  - Project Overview (Markdown/MDX from Git-managed CMS)
   - Glossary (multi-language ready, auto-generated index)
-  - Methods & Restoration Status (with embedded images/tables)
-  - Progress Reporting (narrative + data-backed metrics)
+  - Methods & Restoration Status (editorial content plus approved component blocks)
+  - Progress Reporting (narrative + build-time data-backed metrics)
   - Structure List Status Tables grouped by structure status (Horsefly Table 11 structure)
   - References (bibliography integration)
+  - Structured component blocks preferred for nontechnical editors; MDX with approved components reserved for developer-authored pages
 
 - [ ] **Responsive Design**
   - Desktop, tablet, mobile breakpoints
@@ -257,16 +280,17 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   - Dynamic API endpoint construction
   - Theme customization (colors, logo, fonts)
 
-- [ ] **API Client Library**
+- [ ] **Build-time Model Data Pipeline**
   - Fetch from pg_featureserv with error handling
-  - Data fetched at build time (Next.js `getStaticProps`)
-  - Cache as part of static build
+  - Validate model payloads during the build
+  - Cache/materialize data as part of the static build
   - No runtime API polling (data is static between deployments)
 
-- [ ] **Headless CMS Integration**
-  - Connect to chosen CMS (Sanity.io recommended for MVP)
-  - Fetch content at build time (ISR for near-live updates)
-  - Support for rich text, images, markdown blocks
+- [ ] **Git-based CMS Integration**
+  - Decap CMS manages repository-based editorial content and component configuration
+  - GitHub pull requests provide review and staging previews
+  - Component registry maps approved component types such as `connectivity-dashboard`, `barrier-map`, and `habitat-accessibility-curve` to React implementations
+  - Editors configure component placement and options, but do not write React/JSX or arbitrary executable code
   - Multi-language ready (English/French)
 
 - [ ] **Staging & Production Environments**
@@ -467,7 +491,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
    - Togglable via layer control
 
 2. **Marker Layers:**
-   - Barrier locations (from API, fetched at build)
+   - Barrier locations (from pg_featureserv, fetched at build)
    - Habitat zones (background polygons)
    - Watershed boundary highlight
    - All barriers shown as symbols
@@ -512,11 +536,11 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 **Technical Implementation:**
 - Library: Mapbox GL JS
 - Data source: `GET https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw.wcrp_barrier_extent/items.json?watershed_group_code=HORS&barrier_type=`
-- Data fetched at build time, baked into static site
-- Filtering done entirely client-side (no API calls)
+- Next.js fetches and validates the source data at build time, then deploys static map-ready data artifacts
+- Editors may place a `barrier-map` block and configure approved options, but map behavior remains owned by Next.js
+- Filtering, zooming, popups, label toggles, and related interactions run entirely client-side with deployed build-time data
+- Avoid runtime API polling in the MVP unless separately approved
 - Performance: Cluster markers at zoom < 12, individual markers at zoom > 12
-
----
 
 ### 4.5 Habitat Accessibility Curve (HAC)
 
@@ -531,7 +555,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   - Tooltip on hover: structure name, km gain, priority
 
 **Data Processing:**
-- Fetch barrier extent data from API at build time
+- Fetch barrier extent data from pg_featureserv at build time
+- Validate and materialize the deployment dataset during the build
 - Calculate cumulative habitat upstream of each barrier
 - Sort by km (descending)
 - Render as interactive chart (Recharts or Chart.js)
@@ -552,10 +577,11 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 - Click structure on chart → highlight on map
 - Hover for details popup
 - Export data as CSV
-
----
+- Sorting/filtering interactions operate client-side on build-time data
 
 ### 4.6 Static Content Pages (CMS Integration)
+
+**Core Principle:** Decap manages what the page says and which components it uses; Next.js determines how those components render and behave.
 
 **Pages to Create in CMS:**
 1. **Project Overview**
@@ -572,7 +598,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
    - Removal strategies
    - Habitat assessments
    - Best practices
-   - Case studies (embedded)
+   - Case studies (embedded through approved components where needed)
 
 4. **Progress Reporting**
    - Summary narrative (updated 2-3x per year)
@@ -599,22 +625,48 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
    - Report links
    - Downloadable PDFs
 
-**CMS Strategy:**
-- Use Sanity.io (recommended) or Contentful
-- Content model:
-  ```
-  Page:
-    - title (string)
-    - slug (string, unique)
-    - content (rich text + blocks)
-    - metadata (SEO: title, description, image)
-    - publishedAt (date)
-    - watersheds (multi-select)
-  ```
-- Build-time fetch: `getStaticProps` with ISR (revalidate: 3600 seconds)
-- Fallback for missing watershed: show default language version
+**Recommended CMS Strategy:**
+- Decap CMS is the MVP CMS because it preserves the Git-based, subscription-free workflow.
+- Decap writes Markdown/MDX plus YAML/JSON component configuration to Git.
+- GitHub pull requests provide review, approval, and staging previews before merge.
+- Next.js loads editorial content and watershed configuration during the build.
+- Next.js fetches and validates pg_featureserv model data at build time.
+- The CMS is not the source of truth for model outputs; pg_featureserv remains authoritative for model-backed data.
 
----
+**Rendering Architecture:**
+- Editorial content identifies which approved components should appear and provides their configuration, but does not contain application logic or arbitrary executable code.
+- A component registry maps approved component types such as `connectivity-dashboard`, `barrier-map`, and `habitat-accessibility-curve` to React implementations.
+- Editors configure component placement and options, but do not write React/JSX or arbitrary executable code.
+- Interactive maps, dashboards, and charts hydrate in the browser and perform filtering, zooming, sorting, popups, and other client-side interactions using the deployed build-time data.
+- Structured component blocks are preferred for nontechnical editors, while MDX with approved components may be reserved for developer-authored pages.
+- Arbitrary JSX/component execution is not part of the editor-facing workflow.
+
+**Representative Structured Configuration Example:**
+```yaml
+components:
+  - type: connectivity-dashboard
+    status_types:
+      - spawning_all
+      - rearing_all
+  - type: barrier-map
+    data_source: barrier_extent
+    default_filters:
+      priority:
+        - high
+      structure_status:
+        - priority
+    show_top_labels: 25
+```
+
+**Supported Editorial Model:**
+- Markdown/MDX front matter stores page metadata, slug, SEO fields, and watershed targeting.
+- YAML/JSON component blocks store approved component types and options.
+- Developer-authored MDX may be used sparingly for special pages with approved components, but nontechnical editors should primarily use structured blocks.
+- Build-time validation should reject unknown component types or invalid option schemas before deployment.
+
+**FOSS / Hosted Alternatives:**
+- Self-hosted FOSS alternatives for future structured-content needs: Payload CMS or Strapi Community Edition.
+- Paid hosted fallbacks if Git-based editing proves insufficient: Sanity or Contentful.
 
 ### 4.7 Navigation & Layout
 
@@ -790,7 +842,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 |------|-----------|--------------|
 | 1-2 | Project Setup & Architecture | Repo structure, CMS setup, dev environment |
 | 3-4 | Watershed Config System | Config schema, dynamic API client, theme system |
-| 5-6 | CMS Integration | Content models, ISR rendering, page templates |
+| 5-6 | CMS Integration | Content models, build-time rendering, page templates |
 | 7-8 | Dashboard, Metrics & Version History | Metric cards, version dropdown, archive system |
 | 9-10 | Interactive Map | Mapbox GL integration, filtering, responsive |
 | 11-12 | Staging/Production CI/CD, Testing & Optimization | GitHub Actions workflows, unit tests, accessibility audit |
@@ -819,16 +871,16 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 {
   "next": "^14.0.0",
   "react": "^18.2.0",
-  "react-query": "^3.39.0",
   "axios": "^1.6.0",
   "mapbox-gl": "^2.15.0",
   "deck.gl": "^9.0.0",
   "recharts": "^2.10.0",
   "tailwindcss": "^3.3.0",
   "@heroicons/react": "^2.0.0",
-  "@sanity/client": "^6.7.0",
-  "next-sanity": "^5.1.0",
-  "groq": "^3.0.0"
+  "@mdx-js/react": "^3.0.0",
+  "gray-matter": "^4.0.3",
+  "zod": "^3.23.0",
+  "decap-cms-app": "^3.3.3"
 }
 ```
 
@@ -848,7 +900,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 - **Hosting**: Vercel (recommended) or Netlify
 - **Environments**: Staging (auto-deploy on workflow trigger) + Production (manual promotion)
 - **Database**: Managed by existing pg_featureserv
-- **CMS Backend**: Sanity Cloud or Contentful (SaaS)
+- **CMS Backend**: Decap CMS admin with GitHub as the Git/content backend (Payload/Strapi self-hosted or Sanity/Contentful hosted only if later approved)
 - **CI/CD**: GitHub Actions (build trigger, version tagging, deployment)
 - **Monitoring**: Vercel Analytics + Sentry for error tracking
 - **DNS**: Existing CWF domain (e.g., wcrp.cwf-fcf.org)
@@ -876,8 +928,10 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 | **Barrier** | Structure (dam, weir, ford, etc.) that impedes fish passage |
 | **Habitat Connectivity** | Degree to which spawning/rearing habitat is accessible to anadromous fish |
 | **pg_featureserv** | PostGIS spatial data API serving watershed barrier and habitat data |
-| **Headless CMS** | Content management system decoupled from presentation (API-first) |
-| **ISR** | Incremental Static Regeneration (Next.js feature for near-live content updates) |
+| **Decap CMS** | Git-backed CMS used for repository-based editorial content and approved component configuration |
+| **Component Registry** | Next.js mapping from approved component types (for example `barrier-map`) to React implementations |
+| **Build-time Data** | Model data fetched and validated during the build, then deployed as static artifacts for client-side interaction |
+| **Headless CMS** | Content management approach where editorial content is decoupled from presentation logic and rendering behavior |
 | **Staging Environment** | Preview/testing deployment where team can review updates before production |
 | **Production Environment** | Live public website accessed by stakeholders |
 | **Version History** | Archive of all past WCRP deployments accessible via dropdown selector |
@@ -998,20 +1052,19 @@ GET https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw.wcrp_habitat_co
 
 ### C. Recommended Headless CMS Comparison
 
-| Feature | Sanity | Contentful | Strapi |
-|---------|--------|-----------|--------|
-| **Hosting** | Cloud (managed) | Cloud (managed) | Self-hosted or Heroku |
-| **Setup Time** | Fast | Medium | Slow |
-| **Content Model Flexibility** | High | Medium | High |
-| **Pricing** | Free tier + pay-as-you-go | Generous free tier | Open-source (free) |
-| **GraphQL** | Yes (native) | Yes | Yes |
-| **Recommended for this project** | ⭐ Yes | Yes | Not for MVP |
+| Option | Hosting | Pricing / License | Best Fit | Recommendation |
+|--------|---------|-------------------|----------|----------------|
+| **Decap CMS** | Self-hosted admin + Git backend | Open-source, subscription-free | Git-managed Markdown/MDX and YAML/JSON component configuration | ⭐ **Recommended MVP** |
+| **Payload CMS** | Self-hosted application + database | Open-source | Future structured-content workflows needing richer admin/data modeling | Viable FOSS alternative |
+| **Strapi Community Edition** | Self-hosted application + database | Open-source | Conventional API-first CMS with more operational overhead | Viable FOSS alternative |
+| **Sanity** | Cloud (managed) | Paid hosted fallback | Hosted editorial workflows if self-managed Git editing proves insufficient | Optional fallback |
+| **Contentful** | Cloud (managed) | Paid hosted fallback | Hosted editorial workflows if enterprise CMS features are later required | Optional fallback |
 
-**Recommendation: Sanity.io for MVP**
-- Fast setup
-- Excellent React integration (`next-sanity`)
-- GROQ query language is powerful and intuitive
-- Free tier includes enough for a new project
+**Recommendation: Decap CMS for MVP**
+- Preserves the previously established Git-based, subscription-free CMS decision
+- Aligns with Markdown/MDX content, YAML/JSON component configuration, and GitHub pull-request review
+- Keeps application logic in Next.js rather than in editor-authored content
+- Supports future migration to Payload, Strapi, Sanity, or Contentful if requirements outgrow the MVP workflow
 
 ### D. GitHub Actions Deployment Workflow (High-level)
 
@@ -1026,14 +1079,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
+      - name: Load editorial content and config
+        run: |
+          # Read Markdown/MDX plus YAML/JSON component blocks from Git
+          npm run content:validate
       - name: Fetch latest model data
         run: |
-          # Fetch from pg_featureserv API
+          # Fetch authoritative pg_featureserv data for the build
           curl https://cabd-pro.cwf-fcf.org/bcfishpass/... > data.json
-      - name: Fetch content from CMS
-        run: |
-          # Fetch from Sanity
-          npx sanity dataset export production > content.json
       - name: Build site
         run: npm run build
       - name: Deploy to staging
@@ -1058,7 +1111,7 @@ jobs:
 ---
 
 **Document Control**
-- Version: 1.2 (Revised with WCRP reporting clarifications)
+- Version: 1.3 (Revised with CMS and build-time data architecture clarifications)
 - Status: In Review
 - Last Modified: August 8, 2026
 - Next Review: Post-feedback incorporation
