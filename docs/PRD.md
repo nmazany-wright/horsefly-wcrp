@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD)
 ## Horsefly Watershed Connectivity Restoration Plan (WCRP) - Platform Modernization
 
-**Document Version:** 1.1 (Revised with Deployment & Data Update Workflows)  
+**Document Version:** 1.2 (Revised with WCRP Reporting Clarifications)
 **Last Updated:** August 8, 2026  
 **Status:** In Development  
 **Prepared By:** GitHub Copilot with CWF Team  
@@ -208,7 +208,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 - [ ] **Interactive Barrier Map**
   - Mapbox GL base map (satellite + vector tiles)
-  - Barrier locations as interactive markers
+  - All barrier locations shown as interactive symbols
+  - Top 20-30 ranked structures labeled based on HAC/ranking outputs
   - Filter by:
     - Barrier type
     - Priority classification
@@ -219,6 +220,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 - [ ] **Habitat Accessibility Curve (HAC)**
   - Interactive chart showing barrier rankings by upstream habitat
+  - Habitat Accumulation Summary Table companion view (Horsefly Table 8 structure)
   - Sortable/filterable structure rankings
   - Export to CSV
 
@@ -227,6 +229,7 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
   - Glossary (multi-language ready, auto-generated index)
   - Methods & Restoration Status (with embedded images/tables)
   - Progress Reporting (narrative + data-backed metrics)
+  - Structure List Status Tables grouped by structure status (Horsefly Table 11 structure)
   - References (bibliography integration)
 
 - [ ] **Responsive Design**
@@ -236,17 +239,21 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 #### Backend / Infrastructure
 - [ ] **Watershed Configuration System**
-  - `watershed-config.json` with parameters:
-    ```json
-    {
-      "id": "horsefly",
-      "name": "Horsefly River",
-      "code": "HORS",
-      "apiBaseUrl": "https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw",
-      "mapBounds": [[-120.5, 51.8], [-119.5, 52.8]],
-      "theme": { "primary": "#008270", "secondary": "..." }
-    }
+  - Configuration-driven plan entries (YAML) with shared reporting parameters:
+    ```yaml
+    - plan_name: Horsefly
+      plan_code: hors
+      plan_schema: hors
+      target_species: [CH, CO, SK]
+      connectivity_status_types: [spawningrearing_all]
+      filter_clause: >-
+        watershed_group_code = 'HORS'
     ```
+  - `plan_schema` identifies the database schema name for the plan
+  - `target_species` supports backend processing, but reporting output is primarily controlled by `connectivity_status_types`
+  - `connectivity_status_types` accepts one or more values, such as `[spawning_all, rearing_all, spawningrearing_all]`
+  - Each configured connectivity status type generates a corresponding Component 4 reporting sentence/metric output
+  - Each configuration entry applies to all WCRPs created from that plan configuration
   - Dynamic API endpoint construction
   - Theme customization (colors, logo, fonts)
 
@@ -326,25 +333,27 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 **Technical Details:**
 - Config file structure:
-  ```json
-  {
-    "watersheds": [
-      {
-        "id": "horsefly",
-        "name": "Horsefly River",
-        "code": "HORS",
-        "apiConfig": {
-          "barrierExtent": "/functions/postgisftw.wcrp_barrier_extent/items.json",
-          "habitatConnectivity": "/functions/postgisftw.wcrp_habitat_connectivity_status/items.json"
-        },
-        "mapBounds": [[-120.5, 51.8], [-119.5, 52.8]],
-        "centerCoordinates": [-120.0, 52.3],
-        "zoom": 9,
-        "theme": { "primary": "#008270" }
-      }
-    ]
-  }
+  ```yaml
+  - plan_name: Horsefly
+    plan_code: hors
+    plan_schema: hors
+    target_species: [CH, CO, SK]
+    connectivity_status_types: [spawningrearing_all]
+    filter_clause: >-
+      watershed_group_code = 'HORS'
+    api_config:
+      barrier_extent: /functions/postgisftw.wcrp_barrier_extent/items.json
+      habitat_connectivity: /functions/postgisftw.wcrp_habitat_connectivity_status/items.json
+    map_bounds: [[-120.5, 51.8], [-119.5, 52.8]]
+    center_coordinates: [-120.0, 52.3]
+    zoom: 9
+    theme:
+      primary: "#008270"
   ```
+- `plan_schema` is the database schema name used when resolving plan-specific queries and assets
+- `target_species` informs backend processing only and does not by itself decide which reporting sentences appear
+- `connectivity_status_types` determines the reporting outputs rendered for Component 4 and may include multiple entries such as `spawning_all`, `rearing_all`, and `spawningrearing_all`
+- Each plan entry is reusable across every WCRP instance generated from that configuration, rather than being tied to a single report
 - React Context for global watershed state
 - Next.js `useRouter` for URL parameter handling
 
@@ -413,12 +422,17 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 ```
 
 **Metrics Displayed:**
-1. Connected spawning/rearing habitat (km)
-2. Disconnected spawning/rearing habitat (km)
-3. % connectivity
+1. Connected habitat (km) for each configured `connectivity_status_type`
+2. Disconnected habitat (km) for each configured `connectivity_status_type`
+3. % connectivity for each configured `connectivity_status_type`
 4. Count: Priority barriers
 5. Count: Structures requiring assessment
 6. Count: Non-actionable barriers
+
+**Component 4 Reporting Rules:**
+- The dashboard/reporting layer must generate one sentence/metric output per configured `connectivity_status_type`
+- Supported configurations may include multiple values, such as `spawning_all`, `rearing_all`, and `spawningrearing_all`
+- `target_species` alone must not determine which connectivity sentence metrics are shown; `connectivity_status_types` controls the reporting output
 
 **Data Source:**
 - `GET https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw.wcrp_habitat_connectivity_status/items.json?watershed_group_code=HORS&habitat_type=`
@@ -456,6 +470,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
    - Barrier locations (from API, fetched at build)
    - Habitat zones (background polygons)
    - Watershed boundary highlight
+   - All barriers shown as symbols
+   - Only the top 20-30 structures labeled, based on HAC/ranking output
 
 3. **Filtering:**
    - Barrier type (dropdown): All, dam, weir, ford, etc.
@@ -478,6 +494,20 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
    - Full screen on desktop
    - Bottom sheet modal on mobile
    - Touch-friendly controls
+
+**Map Symbolization Requirements (Component 1):**
+- Ranked structure status colors:
+  - Rehabilitated barrier: green
+  - Non-actionable barrier: red
+  - Priority barrier: yellow
+  - Data-deficient barrier: purple
+  - Unassessed structure: gray/white
+- Connectivity model colors:
+  - Connected habitat: blue
+  - Disconnected habitat: red
+- Accessibility model linework:
+  - Naturally accessible waterbodies: dark lines
+  - Naturally inaccessible waterbodies: light lines
 
 **Technical Implementation:**
 - Library: Mapbox GL JS
@@ -505,6 +535,18 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 - Calculate cumulative habitat upstream of each barrier
 - Sort by km (descending)
 - Render as interactive chart (Recharts or Chart.js)
+
+**Component 3: Habitat Accumulation Summary Table**
+- Based on the existing Horsefly WCRP Table 8
+- Required columns:
+  - Barrier ID
+  - Site Name
+  - Structure Status
+  - Structure Rank
+  - Average Habitat Upstream of Structure (km)
+  - Actual Habitat Upstream of Structure (km)
+- Average habitat upstream represents the habitat gain averaged across sets / potential gain if passage is restored
+- Actual habitat upstream represents the actual amount of habitat currently upstream of the structure
 
 **Interactivity:**
 - Click structure on chart → highlight on map
@@ -536,8 +578,23 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
    - Summary narrative (updated 2-3x per year)
    - Progress metrics table
    - Goals and achievements
+   - Connectivity status sentences generated from configured `connectivity_status_types`
 
-5. **References**
+5. **Structure List Status Tables**
+   - Based on the existing Horsefly WCRP Table 11
+   - Grouped by structure status
+   - Retains narrative notes and external assessment/supporting links
+   - Required columns:
+     - Barrier ID
+     - Site Name
+     - Watershed Name
+     - Structure Type
+     - Assessment Step Completed
+     - Next Steps
+     - Notes
+     - Supporting Links
+
+6. **References**
    - Bibliography (from CMS or BibTeX)
    - Report links
    - Downloadable PDFs
@@ -592,6 +649,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 **Acceptance Criteria:**
 - [ ] Dashboard loads within 2 seconds
 - [ ] Displays connected/disconnected habitat, barrier counts
+- [ ] Generates one Component 4 sentence/metric output for each configured `connectivity_status_type`
+- [ ] Connectivity sentence outputs are controlled by `connectivity_status_types`, not by `target_species` alone
 - [ ] All metrics are from current deployed model data
 - [ ] "Last updated" timestamp shows deployment date/time
 - [ ] Page is mobile-responsive
@@ -622,6 +681,8 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 
 **Acceptance Criteria:**
 - [ ] Map displays all barriers by default
+- [ ] Only the top 20-30 ranked structures are labeled on the map
+- [ ] Structure status, connectivity, and accessibility symbolization follow the documented color/line conventions
 - [ ] Filter controls (type, priority, status) work without page reload
 - [ ] Clicking a barrier shows name, type, upstream habitat, priority
 - [ ] Markers cluster at low zoom, expand at high zoom
@@ -660,6 +721,20 @@ The Horsefly WCRP platform is transitioning from a static Quarto-based document 
 - [ ] Map controls are usable on mobile
 - [ ] Images/tables scale appropriately
 - [ ] Lighthouse Mobile score > 90
+
+---
+
+### US-006: Review WCRP Reporting Tables
+**As a** restoration planner
+**I want to** review the standard WCRP summary and status tables for the active plan
+**So that** I can compare habitat opportunity, structure status, and assessment follow-up in a consistent format
+
+**Acceptance Criteria:**
+- [ ] Component 3 Habitat Accumulation Summary Table matches the Horsefly Table 8 column set
+- [ ] Component 3 distinguishes average habitat upstream from actual habitat upstream
+- [ ] Component 6 Structure List Status Tables are grouped by structure status
+- [ ] Component 6 tables match the Horsefly Table 11 column set
+- [ ] Notes and supporting/external assessment links are retained in Component 6 outputs
 
 ---
 
@@ -883,48 +958,43 @@ GET https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw.wcrp_habitat_co
 
 ### B. Watershed Configuration Example
 
-```json
-{
-  "watersheds": [
-    {
-      "id": "horsefly",
-      "name": "Horsefly River",
-      "code": "HORS",
-      "description": "The Horsefly River is a tributary of the Quesnel River in central British Columbia.",
-      "region": "Central BC",
-      "apiConfig": {
-        "baseUrl": "https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw",
-        "endpoints": {
-          "barrierExtent": "wcrp_barrier_extent/items.json",
-          "habitatConnectivity": "wcrp_habitat_connectivity_status/items.json"
-        },
-        "params": {
-          "watershedGroupCode": "HORS"
-        }
-      },
-      "mapConfig": {
-        "center": [-120.0, 52.3],
-        "zoom": 9,
-        "bounds": [[-120.5, 51.8], [-119.5, 52.8]],
-        "style": "mapbox://styles/mapbox/satellite-v9"
-      },
-      "theme": {
-        "primary": "#008270",
-        "secondary": "#2d6a6a",
-        "accent": "#e67e22",
-        "neutral": "#f6f6f6"
-      },
-      "content": {
-        "cmsId": "horsefly",
-        "logo": "images/horsefly-logo.png",
-        "partnerLogo": "images/partners.png"
-      },
-      "status": "active",
-      "launchDate": "2026-08-15"
-    }
-  ]
-}
+```yaml
+- plan_name: Horsefly
+  plan_code: hors
+  plan_schema: hors
+  description: The Horsefly River is a tributary of the Quesnel River in central British Columbia.
+  region: Central BC
+  target_species: [CH, CO, SK]
+  connectivity_status_types: [spawning_all, rearing_all, spawningrearing_all]
+  filter_clause: >-
+    watershed_group_code = 'HORS'
+  api_config:
+    base_url: https://cabd-pro.cwf-fcf.org/bcfishpass/functions/postgisftw
+    endpoints:
+      barrier_extent: wcrp_barrier_extent/items.json
+      habitat_connectivity: wcrp_habitat_connectivity_status/items.json
+  map_config:
+    center: [-120.0, 52.3]
+    zoom: 9
+    bounds: [[-120.5, 51.8], [-119.5, 52.8]]
+    style: mapbox://styles/mapbox/satellite-v9
+  theme:
+    primary: "#008270"
+    secondary: "#2d6a6a"
+    accent: "#e67e22"
+    neutral: "#f6f6f6"
+  content:
+    cms_id: horsefly
+    logo: images/horsefly-logo.png
+    partner_logo: images/partners.png
+  status: active
+  launch_date: 2026-08-15
 ```
+
+- `plan_schema` is the database schema name for the configured plan
+- `target_species` supports backend processing and filtering logic, but does not alone determine reporting sentences
+- `connectivity_status_types` supports one or more entries; each entry produces a corresponding Component 4 reporting sentence/metric output
+- Each configuration entry is shared by all WCRPs created from that plan configuration
 
 ### C. Recommended Headless CMS Comparison
 
@@ -988,7 +1058,7 @@ jobs:
 ---
 
 **Document Control**
-- Version: 1.1 (Revised with deployment & version workflows)
+- Version: 1.2 (Revised with WCRP reporting clarifications)
 - Status: In Review
 - Last Modified: August 8, 2026
 - Next Review: Post-feedback incorporation
